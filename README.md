@@ -2,26 +2,26 @@
 
 ![Formulon software logo](/media/logo.svg)
 
-## **About the Project**
+## **About**
 
-**Formulon** is a tiny (<2000 LoC) form builder and storage service with a
-(future) focus on privacy.
-It provides HTTP REST apis to edit a blueprint of your form and to receive
-and validate the answers.
-Conditional branching in the form is supported but not yet tested in real
-conditions.
-It is expected that Formulon will support plugins to add new form field types
-with the built-in ones to be :
+**Formulon** aims to be a tiny form builder and storage service with a focus
+on privacy.
+Every form you build is a tree of questions : a blueprint.
+From this blueprint, a form is created and sent to the end user.
+Once filled, we match the answers against the original blueprint before storing
+it or forwarding it to a message queue.
+
+This software aims to be expandable, hence you can define your own form fields
+by creating plugins. Only three builtin fields are provided :
 
 - text field
 - multiple choice field
 - single choice field
 
-At moment of writting, this software is not production ready.
-I am working on this on my spare time, so it will release when it's ready.
-
 ## **Table of Contents**
-- [About the Project](#about-the-project)
+- [About](#about)
+- [Status](#status)
+- [Tech stack overview](#tech-stack-overview)
 - [Features](#features)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
@@ -29,7 +29,11 @@ I am working on this on my spare time, so it will release when it's ready.
 - [Usage](#usage)
 - [License](#license)
 
-### **Tech stack overview**
+## **Status**
+
+At moment of writting, this software is in development and not production ready.
+
+## **Tech stack overview**
 
 - Scala 2
 - [Http4s](https://http4s.org/)
