@@ -9,8 +9,11 @@ import java.time.LocalDateTime
 import io.circe._
 import io.circe.syntax._
 import io.circe.generic.semiauto._
+import scala.util.Try
 
 import fr.konexii.formulon.application._
+import java.time.Instant
+import java.time.ZoneId
 
 case class RealmAccess(
     roles: List[String]
@@ -21,10 +24,9 @@ case class KeycloakToken(
     subject: String,
     audience: String,
     expires: LocalDateTime,
-    notBefore: LocalDateTime,
     issuedAt: LocalDateTime,
     realmAccess: RealmAccess,
-    groups: List[String],
+    groups: Option[List[String]],
     email: String
 )
 
@@ -36,24 +38,41 @@ object KeycloakTokenProcessor extends TokenProcessor {
   private implicit val encoderForRealmAccess: Encoder[RealmAccess] =
     deriveEncoder[RealmAccess]
 
+  private implicit val decoderForLocalDateTimeAsUnixTimestamp
+      : Decoder[LocalDateTime] = new Decoder[LocalDateTime] {
+    def apply(c: HCursor): Decoder.Result[LocalDateTime] = for {
+      unixTimestamp <- c.as[Long]
+      localDateTime <- Either.fromTry(
+        Try(
+          LocalDateTime.ofInstant(
+            Instant.ofEpochMilli(unixTimestamp),
+            ZoneId.systemDefault()
+          )
+        )
+      ).left.map(t => DecodingFailure.fromThrowable(t, c.history))
+    } yield localDateTime
+  }
+
   private implicit val decoderForKeycloakToken: Decoder[KeycloakToken] =
     new Decoder[KeycloakToken] {
       def apply(c: HCursor): Decoder.Result[KeycloakToken] = for {
         iss <- c.downField("iss").as[String]
         sub <- c.downField("sub").as[String]
         aud <- c.downField("aud").as[String]
-        exp <- c.downField("exp").as[LocalDateTime]
-        nbf <- c.downField("nbf").as[LocalDateTime]
-        iat <- c.downField("iat").as[LocalDateTime]
+        exp <- c
+          .downField("exp")
+          .as[LocalDateTime](decoderForLocalDateTimeAsUnixTimestamp)
+        iat <- c
+          .downField("iat")
+          .as[LocalDateTime](decoderForLocalDateTimeAsUnixTimestamp)
         realmAccess <- c.downField("realm_access").as[RealmAccess]
-        groups <- c.downField("groups").as[List[String]]
+        groups <- c.downField("groups").as[Option[List[String]]]
         email <- c.downField("email").as[String]
       } yield KeycloakToken(
         issuer = iss,
         subject = sub,
         audience = aud,
         expires = exp,
-        notBefore = nbf,
         issuedAt = iat,
         realmAccess,
         groups,
@@ -68,7 +87,6 @@ object KeycloakTokenProcessor extends TokenProcessor {
         ("sub", Json.fromString(a.subject)),
         ("aud", Json.fromString(a.audience)),
         ("exp", a.expires.asJson),
-        ("nbf", a.notBefore.asJson),
         ("iat", a.issuedAt.asJson),
         ("realm_access", a.realmAccess.asJson),
         ("groups", a.groups.asJson),
@@ -76,15 +94,13 @@ object KeycloakTokenProcessor extends TokenProcessor {
       )
     }
 
-  private def validate(token: String, key: String): Option[Json] =
+  private def validate(token: String, key: String): Try[Json] =
     JwtCirce
       .decodeJson(token, key, Seq(JwtAlgorithm.RS256))
-      .toOption
 
   private def roleFrom(jwt: KeycloakToken): Either[KeycloakToken, Role] =
     jwt match {
       case KeycloakToken(
-            _,
             _,
             _,
             _,
@@ -103,11 +119,10 @@ object KeycloakTokenProcessor extends TokenProcessor {
             _,
             _,
             _,
-            _,
             RealmAccess(
               roles
             ),
-            group :: _,
+            Some(group :: _),
             email
           ) if roles.contains("editor") =>
         Right(Editor(group, email))
@@ -120,14 +135,18 @@ object KeycloakTokenProcessor extends TokenProcessor {
       key: String
   ): Either[ErrorMessage, Role] = {
     for {
-      json <- Either.fromOption(
-        validate(token, key),
-        s"Failed to validate JWT token $token."
-      )
+      json <- Either
+        .fromTry(
+          validate(token, key)
+        )
+        .left
+        .map(t => s"Failed to validate JWT token : ${t.getMessage()}\n$token\n")
       jwt <- json
         .as[KeycloakToken]
         .left
-        .map(err => s"Failed to parse JWT json ${err.message}.")
+        .map(err =>
+          s"Failed to parse JWT (json decoding) : ${err.getMessage()}."
+        )
       role <- roleFrom(jwt).left.map(incorrectToken =>
         s"Failed to match the JWT to a role ${incorrectToken}."
       )
