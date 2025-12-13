@@ -10,8 +10,8 @@ import fr.konexii.formulon.application.repositories.BlueprintAggregate
 import fr.konexii.formulon.application.repositories.SubmissionAggregate
 
 class RepositoriesSpy extends Repositories[SyncIO] {
-  val blueprint = new BlueprintAggregateSpy
-  val submission = new SubmissionAggregateSpy
+  val blueprint: BlueprintAggregateSpy = new BlueprintAggregateSpy
+  val submission: SubmissionAggregateSpy = new SubmissionAggregateSpy
 }
 
 object A {

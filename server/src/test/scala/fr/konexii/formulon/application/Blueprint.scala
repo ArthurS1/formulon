@@ -89,7 +89,7 @@ class BlueprintSuite extends AnyFunSpec {
 
         it("read a blueprint") {
           object RepositoriesSpy extends Repositories[SyncIO] {
-            val blueprint = new BlueprintAggregateSpy
+            val blueprint: BlueprintAggregateSpy = new BlueprintAggregateSpy
             def submission: SubmissionAggregate[SyncIO] = ???
           }
           val id = UUID.randomUUID
