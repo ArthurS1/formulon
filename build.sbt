@@ -23,6 +23,7 @@ val compilerOptions = Seq(
   "-Wvalue-discard",
   "-Wmacros:after",
   "-feature",
+  "-Xsource:3",
   //"-Werror", // Makes the LSP explode in neovim without the MetaLS extension
 )
 
