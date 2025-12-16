@@ -116,5 +116,7 @@ lazy val server = project
     libraryDependencies += "org.tpolecat" %% "natchez-core" % "0.3.7",
     // Testing
     libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+    // Testing server with Http calls
+    libraryDependencies += "com.softwaremill.sttp.client4" %% "core" % "4.0.13" % Test,
   )
   .dependsOn(plugins)

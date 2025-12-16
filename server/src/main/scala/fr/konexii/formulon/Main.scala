@@ -1,6 +1,7 @@
 package fr.konexii.formulon
 
 import scala.jdk.CollectionConverters._
+import scala.concurrent.duration.{Duration, MINUTES}
 
 import cats.data._
 import cats.implicits._
@@ -46,20 +47,20 @@ object Main extends IOApp {
           .map(_ => ExitCode(1))
     }
 
-  def infos(conf: Valid): IO[Unit] =
+  private def infos(conf: Valid): IO[Unit] =
     banner().handleErrorWith(_ =>
       IO.println("Formulon started. Failed to load banner.")
     ) >>
       IO.println(s"port: ${conf.port}") >>
       IO.println(s"ip: ${conf.ip}")
 
-  def optionParser(conf: Valid): IO[(Port, IpAddress)] =
+  private def optionParser(conf: Valid): IO[(Port, IpAddress)] =
     (Port.fromInt(conf.port), IpAddress.fromString(conf.ip)) match {
       case (Some(port), Some(ip)) => IO((port, ip))
       case _ => IO.raiseError(new RuntimeException("Failed to parse options."))
     }
 
-  def pluginsLoader(): IO[List[Plugin]] =
+  private def pluginsLoader(): IO[List[Plugin]] =
     IO.delay(
       ServiceLoader.load(classOf[Plugin]).iterator().asScala.toList
     ).flatMap(plugins =>
@@ -74,9 +75,9 @@ object Main extends IOApp {
         >> IO(plugins)
     )
 
-  lazy val builtinPlugins: List[Plugin] = List(Text() /*, Select()*/ )
+  private lazy val builtinPlugins: List[Plugin] = List(Text() /*, Select()*/ )
 
-  def server(
+  private def server(
       conf: Valid,
       plugins: List[Plugin],
       port: Port,
@@ -86,6 +87,7 @@ object Main extends IOApp {
       .default[IO]
       .withHost(ip)
       .withPort(port)
+      .withShutdownTimeout(Duration(0, MINUTES))
       .withHttpApp(
         middlewares(
           new Routes(
@@ -107,18 +109,16 @@ object Main extends IOApp {
       .as(ExitCode.Success)
   }
 
-  def middlewares(routes: HttpRoutes[IO]): HttpRoutes[IO] =
-    LoggerMidleware.httpRoutes[IO](
-      logHeaders = true,
-      logBody = true
-    )(
-      CORS.policy.withAllowOriginAll(routes) <+>
-        ErrorHandling.Custom.recoverWith(routes) {
+  private def middlewares: HttpRoutes[IO] => HttpRoutes[IO] = {
+    type OptionTIO[A] = OptionT[IO, A]
+
+    val logging: HttpRoutes[IO] => HttpRoutes[IO] = LoggerMidleware(logHeaders = true, logBody = true, OptionT.liftK)
+    val errorHandling: HttpRoutes[IO] => HttpRoutes[IO] = ErrorHandling.Custom.recoverWith(_) {
           case e: UnauthorizedException =>
             OptionT.liftF(
               for {
                 _ <- Logger[IO].warn(e)(
-                  s"""Authorization failure : ${e.toString}"""
+                  s"""Authorization failure : ${e.getMessage()}"""
                 )
               } yield Response[IO](status = Status.Forbidden)
                 .withEntity("Unauthorized to interact with this resource.")
@@ -127,11 +127,13 @@ object Main extends IOApp {
             OptionT.liftF(
               for {
                 _ <- Logger[IO].error(e)(
-                  s"""An error was never caught : ${e.toString}"""
+                  s"""An error was never caught : ${e.getMessage()}"""
                 )
               } yield Response[IO](status = Status.InternalServerError)
             )
         }
-    )
+    val cors: HttpRoutes[IO] => HttpRoutes[IO] = CORS.policy.withAllowOriginAll.apply[OptionTIO, IO]
 
+    cors >>> errorHandling >>> logging
+  }
 }
