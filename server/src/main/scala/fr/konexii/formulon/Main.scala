@@ -12,7 +12,7 @@ import com.comcast.ip4s.{Port, IpAddress}
 
 import org.http4s._
 import org.http4s.ember.server._
-import org.http4s.server.middleware.{Logger => LoggerMidleware, _}
+import org.http4s.server.middleware._
 
 import fr.konexii.formulon.presentation.Routes
 import fr.konexii.formulon.presentation.Cli._
@@ -89,7 +89,7 @@ object Main extends IOApp {
       .withPort(port)
       .withShutdownTimeout(Duration(0, MINUTES))
       .withHttpApp(
-        middlewares(
+        defaultMidlewares(
           new Routes(
             new infrastructure.PostgresRepositories[IO](
               conf.dbHost,
@@ -109,10 +109,11 @@ object Main extends IOApp {
       .as(ExitCode.Success)
   }
 
-  private def middlewares: HttpRoutes[IO] => HttpRoutes[IO] = {
+  private def defaultMidlewares: HttpRoutes[IO] => HttpRoutes[IO] = {
     type OptionTIO[A] = OptionT[IO, A]
 
-    val logging: HttpRoutes[IO] => HttpRoutes[IO] = LoggerMidleware(logHeaders = true, logBody = true, OptionT.liftK)
+    val responseLogging: HttpRoutes[IO] => HttpRoutes[IO] = ResponseLogger(logHeaders = true, logBody = true, OptionT.liftK)
+    val requestLogging: HttpRoutes[IO] => HttpRoutes[IO] = RequestLogger(logHeaders = true, logBody = true, OptionT.liftK)
     val errorHandling: HttpRoutes[IO] => HttpRoutes[IO] = ErrorHandling.Custom.recoverWith(_) {
           case e: UnauthorizedException =>
             OptionT.liftF(
@@ -134,6 +135,6 @@ object Main extends IOApp {
         }
     val cors: HttpRoutes[IO] => HttpRoutes[IO] = CORS.policy.withAllowOriginAll.apply[OptionTIO, IO]
 
-    cors >>> errorHandling >>> logging
+    cors >>> requestLogging >>> errorHandling >>> responseLogging
   }
 }
