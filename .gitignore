@@ -1,6 +1,6 @@
-target
-.bsp
-.bloop
-.metals
-.idea
-ops
+/target
+/.bsp
+/.bloop
+/.metals
+/.idea
+/scripts/mine
